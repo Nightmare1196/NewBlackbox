@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <string.h>
 #include <set>
-#include <sys/syscall.h>   // <-- EKLENDİ
 #include <android/log.h>
 #include "Dobby/dobby.h"
 
@@ -16,13 +15,8 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 static std::set<int> maps_fds;
-static std::set<int> cmdline_fds;
 static std::mutex maps_mutex;
-static std::mutex cmdline_mutex;
 
-// ==========================================
-// 1. OPENAT HOOK (Path Spoofing & FD Tracking)
-// ==========================================
 static int (*orig_openat)(int, const char*, int, ...) = nullptr;
 static thread_local bool in_openat = false;
 
@@ -39,7 +33,6 @@ extern "C" int my_openat(int dirfd, const char* pathname, int flags, ...) {
     in_openat = true;
     std::string path(pathname);
 
-    // Path Spoofing: BlackBox virtual yollarını temizle
     if (path.find("/virtual/") != std::string::npos || path.find("blackbox") != std::string::npos) {
         path = "/data/app/~~X/com.tencent.ig-X/base.apk"; 
     }
@@ -53,24 +46,15 @@ extern "C" int my_openat(int dirfd, const char* pathname, int flags, ...) {
         ret = orig_openat(dirfd, path.c_str(), flags);
     }
 
-    // Takip edilecek FD'leri kaydet
-    if (ret >= 0) {
-        if (path == "/proc/self/maps" || path == "/proc/self/task/" + std::to_string(syscall(SYS_gettid)) + "/maps") {
-            std::lock_guard<std::mutex> lock(maps_mutex);
-            maps_fds.insert(ret);
-        } else if (path == "/proc/self/cmdline") {
-            std::lock_guard<std::mutex> lock(cmdline_mutex);
-            cmdline_fds.insert(ret);
-        }
+    if (path == "/proc/self/maps" && ret >= 0) {
+        std::lock_guard<std::mutex> lock(maps_mutex);
+        maps_fds.insert(ret);
     }
 
     in_openat = false;
     return ret;
 }
 
-// ==========================================
-// 2. READ HOOK (Maps & Cmdline Cleanup)
-// ==========================================
 static ssize_t (*orig_read)(int, void*, size_t) = nullptr;
 static thread_local bool in_read = false;
 
@@ -78,18 +62,12 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
     if (in_read || !orig_read) return orig_read(fd, buf, count);
 
     bool is_maps = false;
-    bool is_cmdline = false;
-    
     {
-        std::lock_guard<std::mutex> lock1(maps_mutex);
+        std::lock_guard<std::mutex> lock(maps_mutex);
         if (maps_fds.count(fd)) is_maps = true;
     }
-    {
-        std::lock_guard<std::mutex> lock2(cmdline_mutex);
-        if (cmdline_fds.count(fd)) is_cmdline = true;
-    }
 
-    if (!is_maps && !is_cmdline) return orig_read(fd, buf, count);
+    if (!is_maps) return orig_read(fd, buf, count);
 
     in_read = true;
     ssize_t ret = orig_read(fd, buf, count);
@@ -98,10 +76,9 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
         char* char_buf = (char*)buf;
         std::string content(char_buf, ret);
 
-        // 1. MAPS Temizliği
-        if (is_maps && (content.find("libblackbox.so") != std::string::npos ||
-                        content.find("libsandhook.so") != std::string::npos ||
-                        content.find("libdobby.so") != std::string::npos)) {
+        if (content.find("libblackbox.so") != std::string::npos ||
+            content.find("libsandhook.so") != std::string::npos ||
+            content.find("libdobby.so") != std::string::npos) {
 
             std::string filtered;
             size_t pos = 0, prev = 0;
@@ -123,53 +100,20 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
                 ret = 0;
             }
         }
-        
-        // 2. CMDLINE Temizliği (Proses adını gizle)
-        if (is_cmdline) {
-            std::string host_pkg = "com.tencent.igce"; // BlackBox paket adı
-            std::string target_pkg = "com.tencent.ig"; // PUBG paket adı
-            
-            size_t pos = content.find(host_pkg);
-            if (pos != std::string::npos) {
-                content.replace(pos, host_pkg.length(), target_pkg);
-                size_t n = std::min(content.length(), (size_t)count);
-                memcpy(char_buf, content.c_str(), n);
-                ret = n;
-            } else {
-                std::string bb_pkg = "top.niunaijun.blackbox";
-                pos = content.find(bb_pkg);
-                if (pos != std::string::npos) {
-                    content.replace(pos, bb_pkg.length(), target_pkg);
-                    size_t n = std::min(content.length(), (size_t)count);
-                    memcpy(char_buf, content.c_str(), n);
-                    ret = n;
-                }
-            }
-        }
     }
     in_read = false;
     return ret;
 }
 
-// ==========================================
-// 3. CLOSE HOOK (FD Temizliği)
-// ==========================================
 static int (*orig_close)(int) = nullptr;
 extern "C" int my_close(int fd) {
     {
-        std::lock_guard<std::mutex> lock1(maps_mutex);
+        std::lock_guard<std::mutex> lock(maps_mutex);
         maps_fds.erase(fd);
-    }
-    {
-        std::lock_guard<std::mutex> lock2(cmdline_mutex);
-        cmdline_fds.erase(fd);
     }
     return orig_close(fd);
 }
 
-// ==========================================
-// 4. DL_ITERATE_PHDR HOOK (Library Hiding)
-// ==========================================
 static int (*orig_dl_iterate_phdr)(int (*)(struct dl_phdr_info*, size_t, void*), void*) = nullptr;
 static thread_local bool in_dl = false;
 
@@ -200,9 +144,6 @@ extern "C" int my_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, 
     return ret;
 }
 
-// ==========================================
-// CONSTRUCTOR (JNI_OnLoad Yerine)
-// ==========================================
 __attribute__((constructor))
 void init_spoof_hooks() {
     DobbyHook((void*)openat, (void*)my_openat, (void**)&orig_openat);
