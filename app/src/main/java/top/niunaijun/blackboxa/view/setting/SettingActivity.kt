@@ -2,6 +2,7 @@ package top.niunaijun.blackboxa.view.setting
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.databinding.ActivitySettingBinding
@@ -13,9 +14,11 @@ class SettingActivity : BaseActivity() {
     private val viewBinding: ActivitySettingBinding by inflate()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_BlackBox_Setting)
         super.onCreate(savedInstanceState)
         setContentView(viewBinding.root)
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.setting, true)
+        viewBinding.toolbarLayout.toolbar.setBackgroundColor(Color.BLACK)
         supportFragmentManager.beginTransaction()
                 .replace(R.id.fragment, SettingFragment())
                 .commit()
