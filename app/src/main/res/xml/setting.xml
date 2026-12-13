@@ -2,39 +2,78 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:app="http://schemas.android.com/apk/res-auto">
 
-
-
-    <PreferenceCategory app:title="@string/other">
-
-        <Preference
-                android:key="gms_manager"
-                android:title="@string/gms_manager"
-                android:summary="@string/jump_gms"/>
-
-
+    <PreferenceCategory
+            app:iconSpaceReserved="false"
+            app:title="@string/vr_cat_root">
 
         <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
                 app:key="root_hide"
+                app:summary="@string/vr_root_hide_summary"
                 app:title="@string/hide_root" />
 
+    </PreferenceCategory>
+
+    <PreferenceCategory
+            app:iconSpaceReserved="false"
+            app:title="@string/vr_cat_device">
+
         <SwitchPreferenceCompat
+                app:defaultValue="false"
+                app:iconSpaceReserved="false"
+                app:key="spoof_enabled"
+                app:summary="@string/vr_spoof_summary"
+                app:title="@string/vr_spoof_title" />
+
+        <ListPreference
+                app:defaultValue="s24u"
+                app:entries="@array/vr_preset_names"
+                app:entryValues="@array/vr_preset_values"
+                app:iconSpaceReserved="false"
+                app:key="spoof_preset"
+                app:title="@string/vr_preset_title"
+                app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+                app:iconSpaceReserved="false"
+                app:key="spoof_manufacturer"
+                app:title="@string/vr_manufacturer"
+                app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+                app:iconSpaceReserved="false"
+                app:key="spoof_brand"
+                app:title="@string/vr_brand"
+                app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+                app:iconSpaceReserved="false"
+                app:key="spoof_model"
+                app:title="@string/vr_model"
+                app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+            app:iconSpaceReserved="false"
+            app:title="@string/vr_cat_perf">
+
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
                 app:key="daemon_enable"
                 app:title="@string/daemon_enable" />
 
         <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
                 app:key="use_vpn_network"
-                app:title="@string/use_vpn_network"
-                app:summary="@string/use_vpn_network_summary" />
+                app:summary="@string/use_vpn_network_summary"
+                app:title="@string/use_vpn_network" />
 
         <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
                 app:key="disable_flag_secure"
-                app:title="@string/disable_flag_secure"
-                app:summary="@string/disable_flag_secure_summary" />
-
-        <Preference
-                android:key="send_logs"
-                android:title="Send Logs"
-                android:summary="Upload debug logs to developer" />
+                app:summary="@string/disable_flag_secure_summary"
+                app:title="@string/disable_flag_secure" />
 
     </PreferenceCategory>
 
