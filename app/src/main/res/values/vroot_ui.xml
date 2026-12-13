@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <color name="vr_bg">#FF000000</color>
+    <color name="vr_text">#FFFFFFFF</color>
+    <color name="vr_text_secondary">#FF9E9E9E</color>
+    <color name="vr_accent">#FF4DD0E1</color>
+
+    <string name="vr_cat_root">Root</string>
+    <string name="vr_root_hide_summary">Açıq: su gizlənir (oyunlar üçün). Söndürülü: virtual root aktivdir (ZArchiver kimi tətbiqlər üçün).</string>
+    <string name="vr_cat_device">Cihaz</string>
+    <string name="vr_spoof_title">Cihaz spoofing</string>
+    <string name="vr_spoof_summary">Sandbox-dakı tətbiqlər seçdiyin cihaz məlumatını görür</string>
+    <string name="vr_preset_title">Cihaz modeli</string>
+    <string name="vr_manufacturer">İstehsalçı</string>
+    <string name="vr_brand">Brend</string>
+    <string name="vr_model">Model</string>
+    <string name="vr_cat_perf">Performans</string>
+
+    <string-array name="vr_preset_names">
+        <item>Samsung Galaxy S24 Ultra</item>
+        <item>Samsung Galaxy S23 Ultra</item>
+        <item>Google Pixel 9 Pro</item>
+        <item>Google Pixel 8 Pro</item>
+        <item>Özün təyin et</item>
+    </string-array>
+
+    <string-array name="vr_preset_values">
+        <item>s24u</item>
+        <item>s23u</item>
+        <item>pixel9pro</item>
+        <item>pixel8pro</item>
+        <item>custom</item>
+    </string-array>
+
+    <style name="Theme.BlackBox.Setting" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/vr_accent</item>
+        <item name="colorPrimaryVariant">@color/vr_bg</item>
+        <item name="colorOnPrimary">@color/vr_bg</item>
+        <item name="colorSecondary">@color/vr_accent</item>
+        <item name="colorOnSecondary">@color/vr_bg</item>
+        <item name="colorAccent">@color/vr_accent</item>
+        <item name="colorSurface">@color/vr_bg</item>
+        <item name="colorOnSurface">@color/vr_text</item>
+        <item name="android:windowBackground">@color/vr_bg</item>
+        <item name="android:statusBarColor">@color/vr_bg</item>
+        <item name="android:navigationBarColor">@color/vr_bg</item>
+        <item name="android:textColorPrimary">@color/vr_text</item>
+        <item name="android:textColorSecondary">@color/vr_text_secondary</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+</resources>
