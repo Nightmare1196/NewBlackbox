@@ -7,21 +7,24 @@
 #include <mutex>
 #include <algorithm>
 #include <string.h>
+#include <set>
 #include <android/log.h>
-#include "dobby.h"
+#include "Dobby/dobby.h"
 
 #define LOG_TAG "BB_SpoofEngine"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
+static std::set<int> maps_fds;
+static std::mutex maps_mutex;
+
 // ==========================================
-// 1. OPENAT HOOK (Path Spoofing)
+// 1. OPENAT HOOK
 // ==========================================
 static int (*orig_openat)(int, const char*, int, ...) = nullptr;
 static thread_local bool in_openat = false;
 
-int my_openat(int dirfd, const char* pathname, int flags, ...) {
+extern "C" int my_openat(int dirfd, const char* pathname, int flags, ...) {
     if (in_openat || !orig_openat) {
-        // Re-entrancy guard: Dobby daxildə çağıranda birbaşa orijinala yönləndir
         mode_t mode = 0;
         if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
             va_list ap; va_start(ap, flags); mode = va_arg(ap, int); va_end(ap);
@@ -31,12 +34,11 @@ int my_openat(int dirfd, const char* pathname, int flags, ...) {
     }
 
     in_openat = true;
-
     std::string path(pathname);
-    // BlackBox virtual yollarını təmizlə
-    if (path.find("/virtual/") != std::string::npos || 
-        path.find("blackbox") != std::string::npos) {
-        // Qeyd: Real yolu dinamik tapmaq üçün JNI-dən ötürəcəyik
+    
+    // Path Spoofing
+    if (path.find("/virtual/") != std::string::npos || path.find("blackbox") != std::string::npos) {
+        // X hissələrini öz real cihaz yolunla əvəz edəcəksən (məsələn, /data/app/~~random/com.tencent.ig-random/base.apk)
         path = "/data/app/~~X/com.tencent.ig-X/base.apk"; 
     }
 
@@ -49,19 +51,32 @@ int my_openat(int dirfd, const char* pathname, int flags, ...) {
         ret = orig_openat(dirfd, path.c_str(), flags);
     }
 
+    if (path == "/proc/self/maps" && ret >= 0) {
+        std::lock_guard<std::mutex> lock(maps_mutex);
+        maps_fds.insert(ret);
+    }
+
     in_openat = false;
     return ret;
 }
 
 // ==========================================
-// 2. READ HOOK (Maps Cleanup)
+// 2. READ HOOK
 // ==========================================
 static ssize_t (*orig_read)(int, void*, size_t) = nullptr;
 static thread_local bool in_read = false;
 
-ssize_t my_read(int fd, void* buf, size_t count) {
+extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
     if (in_read || !orig_read) return orig_read(fd, buf, count);
-    
+
+    bool is_maps = false;
+    {
+        std::lock_guard<std::mutex> lock(maps_mutex);
+        if (maps_fds.count(fd)) is_maps = true;
+    }
+
+    if (!is_maps) return orig_read(fd, buf, count);
+
     in_read = true;
     ssize_t ret = orig_read(fd, buf, count);
     
@@ -85,9 +100,13 @@ ssize_t my_read(int fd, void* buf, size_t count) {
                 }
                 prev = pos + 1;
             }
-            size_t n = std::min(filtered.length(), count);
-            memcpy(char_buf, filtered.data(), n);
-            ret = n;
+            size_t n = std::min(filtered.length(), (size_t)count);
+            if (n > 0) {
+                memcpy(char_buf, filtered.data(), n);
+                ret = n;
+            } else {
+                ret = 0;
+            }
         }
     }
     in_read = false;
@@ -95,7 +114,19 @@ ssize_t my_read(int fd, void* buf, size_t count) {
 }
 
 // ==========================================
-// 3. DL_ITERATE_PHDR HOOK (Library Hiding)
+// 3. CLOSE HOOK
+// ==========================================
+static int (*orig_close)(int) = nullptr;
+extern "C" int my_close(int fd) {
+    {
+        std::lock_guard<std::mutex> lock(maps_mutex);
+        maps_fds.erase(fd);
+    }
+    return orig_close(fd);
+}
+
+// ==========================================
+// 4. DL_ITERATE_PHDR HOOK
 // ==========================================
 static int (*orig_dl_iterate_phdr)(int (*)(struct dl_phdr_info*, size_t, void*), void*) = nullptr;
 static thread_local bool in_dl = false;
@@ -105,19 +136,19 @@ struct callback_data {
     void* original_data;
 };
 
-int my_dl_callback(struct dl_phdr_info* info, size_t size, void* data) {
+extern "C" int my_dl_callback(struct dl_phdr_info* info, size_t size, void* data) {
     auto* cb_data = (callback_data*)data;
     std::string name(info->dlpi_name);
     
     if (name.find("blackbox") != std::string::npos ||
         name.find("sandhook") != std::string::npos ||
         name.find("dobby") != std::string::npos) {
-        return 0; // Bu kitabxananı gizlət, amma iterasiyanı dayandırma
+        return 0;
     }
     return cb_data->original_callback(info, size, cb_data->original_data);
 }
 
-int my_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*), void* data) {
+extern "C" int my_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*), void* data) {
     if (in_dl || !orig_dl_iterate_phdr) return orig_dl_iterate_phdr(callback, data);
     
     in_dl = true;
@@ -128,19 +159,13 @@ int my_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*), voi
 }
 
 // ==========================================
-// JNI ONLOAD (Eager Initialization)
+// CONSTRUCTOR (JNI_OnLoad Əvəzinə)
 // ==========================================
-JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
-    // Hook-ları dərhal quraşdır
-    std::call_once(std::once_flag(), []() {}); // dummy once_flag to suppress warning
-    static std::once_flag hook_once;
-    std::call_once(hook_once, []() {
-        int rc1 = DobbyHook((void*)openat, (void*)my_openat, (void**)&orig_openat);
-        int rc2 = DobbyHook((void*)read, (void*)my_read, (void**)&orig_read);
-        int rc3 = DobbyHook((void*)dl_iterate_phdr, (void*)my_dl_iterate_phdr, (void**)&orig_dl_iterate_phdr);
-        
-        LOGI("Hooks installed: openat=%d, read=%d, dl_iterate=%d", rc1, rc2, rc3);
-    });
-    
-    return JNI_VERSION_1_6;
+__attribute__((constructor))
+void init_spoof_hooks() {
+    DobbyHook((void*)openat, (void*)my_openat, (void**)&orig_openat);
+    DobbyHook((void*)read, (void*)my_read, (void**)&orig_read);
+    DobbyHook((void*)close, (void*)my_close, (void**)&orig_close);
+    DobbyHook((void*)dl_iterate_phdr, (void*)my_dl_iterate_phdr, (void**)&orig_dl_iterate_phdr);
+    LOGI("BB_SpoofEngine hooks installed successfully.");
 }
