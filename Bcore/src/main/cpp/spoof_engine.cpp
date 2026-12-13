@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string.h>
 #include <set>
+#include <sys/syscall.h>   // <-- EKLENDİ
 #include <android/log.h>
 #include "Dobby/dobby.h"
 
@@ -38,7 +39,7 @@ extern "C" int my_openat(int dirfd, const char* pathname, int flags, ...) {
     in_openat = true;
     std::string path(pathname);
 
-    // BlackBox virtual yollarını təmizlə (Path Spoofing)
+    // Path Spoofing: BlackBox virtual yollarını temizle
     if (path.find("/virtual/") != std::string::npos || path.find("blackbox") != std::string::npos) {
         path = "/data/app/~~X/com.tencent.ig-X/base.apk"; 
     }
@@ -52,9 +53,9 @@ extern "C" int my_openat(int dirfd, const char* pathname, int flags, ...) {
         ret = orig_openat(dirfd, path.c_str(), flags);
     }
 
-    // Əgər maps və ya cmdline açılırsa, fd-ləri yadda saxla
+    // Takip edilecek FD'leri kaydet
     if (ret >= 0) {
-        if (path == "/proc/self/maps" || path == "/proc/self/task/" + std::to_string(gettid()) + "/maps") {
+        if (path == "/proc/self/maps" || path == "/proc/self/task/" + std::to_string(syscall(SYS_gettid)) + "/maps") {
             std::lock_guard<std::mutex> lock(maps_mutex);
             maps_fds.insert(ret);
         } else if (path == "/proc/self/cmdline") {
@@ -97,7 +98,7 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
         char* char_buf = (char*)buf;
         std::string content(char_buf, ret);
 
-        // 1. MAPS Təmizliyi
+        // 1. MAPS Temizliği
         if (is_maps && (content.find("libblackbox.so") != std::string::npos ||
                         content.find("libsandhook.so") != std::string::npos ||
                         content.find("libdobby.so") != std::string::npos)) {
@@ -123,11 +124,10 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
             }
         }
         
-        // 2. CMDLINE Təmizliyi (Prosesin adını dəyişmək)
+        // 2. CMDLINE Temizliği (Proses adını gizle)
         if (is_cmdline) {
-            // Əgər prosesin adı com.tencent.igce-dirsə, onu com.tencent.ig ilə əvəz et
-            std::string host_pkg = "com.tencent.igce"; // BlackBox-un hazırkı paket adı
-            std::string target_pkg = "com.tencent.ig"; // PUBG-nin real paket adı
+            std::string host_pkg = "com.tencent.igce"; // BlackBox paket adı
+            std::string target_pkg = "com.tencent.ig"; // PUBG paket adı
             
             size_t pos = content.find(host_pkg);
             if (pos != std::string::npos) {
@@ -136,7 +136,6 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
                 memcpy(char_buf, content.c_str(), n);
                 ret = n;
             } else {
-                // Əgər top.niunaijun.blackbox ilə yüklənibsə
                 std::string bb_pkg = "top.niunaijun.blackbox";
                 pos = content.find(bb_pkg);
                 if (pos != std::string::npos) {
@@ -153,7 +152,7 @@ extern "C" ssize_t my_read(int fd, void* buf, size_t count) {
 }
 
 // ==========================================
-// 3. CLOSE HOOK (FD Təmizləmə)
+// 3. CLOSE HOOK (FD Temizliği)
 // ==========================================
 static int (*orig_close)(int) = nullptr;
 extern "C" int my_close(int fd) {
@@ -202,7 +201,7 @@ extern "C" int my_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, 
 }
 
 // ==========================================
-// CONSTRUCTOR (JNI_OnLoad Əvəzinə)
+// CONSTRUCTOR (JNI_OnLoad Yerine)
 // ==========================================
 __attribute__((constructor))
 void init_spoof_hooks() {
