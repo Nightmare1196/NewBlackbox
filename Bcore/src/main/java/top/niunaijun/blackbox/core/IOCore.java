@@ -21,6 +21,7 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.TrieTree;
+import top.niunaijun.blackbox.vroot.VRootInstaller;
 
 
 @SuppressLint("SdCardPath")
@@ -31,6 +32,9 @@ public class IOCore {
     private static final TrieTree mTrieTree = new TrieTree();
     private static final TrieTree sBlackTree = new TrieTree();
     private final Map<String, String> mRedirectMap = new LinkedHashMap<>();
+
+    /** Directory holding the virtual su; null while virtual root is off. */
+    private static volatile File sVRootBin;
 
     private static final Map<String, Map<String, String>> sCachePackageRedirect = new HashMap<>();
 
@@ -63,6 +67,13 @@ public class IOCore {
             return path;
         if (path.contains("/blackbox/")) {
             return path;
+        }
+        File vrootBin = sVRootBin;
+        if (vrootBin != null) {
+            String su = VRootInstaller.redirect(path, vrootBin);
+            if (su != null) {
+                return su;
+            }
         }
         String search = sBlackTree.search(path);
         if (!TextUtils.isEmpty(search))
@@ -154,7 +165,31 @@ public class IOCore {
         for (String s : blackRule) {
             get().addBlackRedirect(s);
         }
+        if (!BlackBoxCore.get().isHideRoot()) {
+            enableVirtualRoot();
+        }
         NativeCore.enableIO();
+    }
+
+    /**
+     * Virtual root: installs a fake su into the sandbox and puts it first in PATH,
+     * so apps inside see a working su (commands run with the host uid, not real root).
+     */
+    private void enableVirtualRoot() {
+        try {
+            File bin = VRootInstaller.install(BEnvironment.getVirtualRoot());
+            sVRootBin = bin;
+            String binPath = bin.getAbsolutePath();
+            String oldPath = android.system.Os.getenv("PATH");
+            if (oldPath == null || oldPath.isEmpty()) {
+                oldPath = "/system/bin:/system/xbin";
+            }
+            if (!oldPath.startsWith(binPath + ":")) {
+                android.system.Os.setenv("PATH", binPath + ":" + oldPath, true);
+            }
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
     }
 
     private void hideRoot(Map<String, String> rule) {
