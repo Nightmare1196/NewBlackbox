@@ -21,6 +21,7 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.TrieTree;
+import top.niunaijun.blackbox.vroot.DeviceSpoofer;
 import top.niunaijun.blackbox.vroot.VRootInstaller;
 
 
@@ -168,6 +169,7 @@ public class IOCore {
         if (!BlackBoxCore.get().isHideRoot()) {
             enableVirtualRoot();
         }
+        DeviceSpoofer.apply(BlackBoxCore.getContext());
         NativeCore.enableIO();
     }
 
