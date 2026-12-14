@@ -348,6 +348,7 @@ public PackageInfo getPackageInfo(String packageName, int flags, int userId) {
         };
     }
     return info;
+}
     public ActivityInfo getReceiverInfo(ComponentName componentName, int flags, int userId) {
         try {
             IBPackageManagerService service = getService();
