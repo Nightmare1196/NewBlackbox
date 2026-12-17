@@ -84,7 +84,7 @@ public final class VRootInstaller {
         return template.replace("%SHEBANG%", shebang).replace("%VROOT_BIN%", binPath);
     }
 
-    private static void writeIfChanged(File f, String content) throws IOException {
+    static void writeIfChanged(File f, String content) throws IOException {
         byte[] data = content.getBytes("UTF-8");
         if (f.isFile() && Arrays.equals(readAll(f), data)) {
             f.setReadable(true, false);
@@ -109,7 +109,7 @@ public final class VRootInstaller {
         }
     }
 
-    private static byte[] readAll(File f) throws IOException {
+    static byte[] readAll(File f) throws IOException {
         InputStream in = new FileInputStream(f);
         try {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
