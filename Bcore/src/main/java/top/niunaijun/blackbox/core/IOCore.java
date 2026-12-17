@@ -37,6 +37,9 @@ public class IOCore {
     /** Directory holding the virtual su; null while virtual root is off. */
     private static volatile File sVRootBin;
 
+    /** Fake /proc/cpuinfo written by DeviceSpoofer; null while CPU spoofing is off. */
+    private static volatile String sCpuInfoFile;
+
     private static final Map<String, Map<String, String>> sCachePackageRedirect = new HashMap<>();
 
     public static IOCore get() {
@@ -75,6 +78,10 @@ public class IOCore {
             if (su != null) {
                 return su;
             }
+        }
+        String cpuInfo = sCpuInfoFile;
+        if (cpuInfo != null && "/proc/cpuinfo".equals(path)) {
+            return cpuInfo;
         }
         String search = sBlackTree.search(path);
         if (!TextUtils.isEmpty(search))
@@ -169,7 +176,7 @@ public class IOCore {
         if (!BlackBoxCore.get().isHideRoot()) {
             enableVirtualRoot();
         }
-        DeviceSpoofer.apply(BlackBoxCore.getContext());
+        sCpuInfoFile = DeviceSpoofer.apply(BlackBoxCore.getContext(), BEnvironment.getVirtualRoot());
         NativeCore.enableIO();
     }
 
