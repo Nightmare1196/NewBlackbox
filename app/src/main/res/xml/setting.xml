@@ -52,6 +52,12 @@
                 app:title="@string/vr_model"
                 app:useSimpleSummaryProvider="true" />
 
+        <EditTextPreference
+                app:iconSpaceReserved="false"
+                app:key="spoof_cpu"
+                app:title="@string/vr_cpu"
+                app:useSimpleSummaryProvider="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory
